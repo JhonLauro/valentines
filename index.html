@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Will You Be My Valentine?</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+</head>
+<body>
+    <div class="stars" id="stars"></div>
+    <div class="container">
+        <div id="wordleGame">
+            <h1>Might be a little confusing...</h1>
+            <div class="game-board" id="gameBoard"></div>
+            <div class="message" id="message"></div>
+            <div class="action-buttons" id="actionButtons">
+                <button class="action-btn play-again-btn" onclick="location.reload()">Play Again</button>
+                <button class="action-btn give-up-btn" onclick="giveUp()">Give Up?</button>
+            </div>
+            <div class="keyboard" id="keyboard"></div>
+        </div>
+
+        <!-- Valentine Reveal -->
+        <div id="valentineReveal">
+            <div class="valentine-text" id="valentineText"></div>
+        </div>
+
+        <!-- Question Screen -->
+        <div id="questionScreen">
+            <h2 class="question-title">Mwehehehe:3</h2>
+            <p class="answer-prompt">Type your answer...</p>
+            <div class="answer-boxes" id="answerBoxes">
+                <div class="answer-box"></div>
+                <div class="answer-box"></div>
+                <div class="answer-box"></div>
+            </div>
+            <div class="mini-keyboard" id="miniKeyboard"></div>
+            <p class="hint">Hint: Already there hehe:p</p>
+        </div>
+
+        <!-- Final Screen -->
+        <div id="finalScreen">
+            <div class="envelope-container">
+                <div class="yes-text">
+                    <div class="yes-letters">
+                        <div class="yes-letter">Y</div>
+                        <div class="yes-letter">E</div>
+                        <div class="yes-letter">S</div>
+                    </div>
+                </div>
+                <div class="envelope">
+                    <div class="letter">
+                        <p class="letter-message">YEEEYYY!! You literally mean the world to me Bababbb^v^.</p>
+                        <p class="letter-subtext">Happy Valentine’s Day! Just a reminder that you mean a lot to me—and I’m really lucky to have you 🫶</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const TARGET_WORD = 'BABBI';
+        const MAX_ATTEMPTS = 6;
+        let currentAttempt = 0;
+        let currentGuess = '';
+        let gameOver = false;
+        let keyboardState = {};
+
+        // Sound effect for wrong guess
+        function playWrongSound() {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.frequency.value = 200;
+            oscillator.type = 'sine';
+            
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.3);
+        }
+
+        const gameBoard = document.getElementById('gameBoard');
+        const keyboard = document.getElementById('keyboard');
+        const message = document.getElementById('message');
+
+        // Initialize game board
+        function initBoard() {
+            for (let i = 0; i < MAX_ATTEMPTS; i++) {
+                const row = document.createElement('div');
+                row.className = 'row';
+                for (let j = 0; j < 5; j++) {
+                    const tile = document.createElement('div');
+                    tile.className = 'tile';
+                    tile.id = `tile-${i}-${j}`;
+                    row.appendChild(tile);
+                }
+                gameBoard.appendChild(row);
+            }
+        }
+
+        // Initialize keyboard
+        const keys = [
+            ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+            ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+            ['ENTER', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', '⌫']
+        ];
+
+        function initKeyboard() {
+            keys.forEach(row => {
+                const keyRow = document.createElement('div');
+                keyRow.className = 'keyboard-row';
+                row.forEach(key => {
+                    const keyButton = document.createElement('button');
+                    keyButton.className = key.length > 1 ? 'key wide' : 'key';
+                    keyButton.textContent = key;
+                    keyButton.dataset.key = key;
+                    keyButton.addEventListener('click', handleKeyPress);
+                    keyRow.appendChild(keyButton);
+                });
+                keyboard.appendChild(keyRow);
+            });
+        }
+
+        function handleKeyPress(e) {
+            if (gameOver) return;
+
+            const key = e.target.dataset.key || e.key.toUpperCase();
+
+            if (key === 'ENTER' || key === 'ENTER') {
+                submitGuess();
+            } else if (key === '⌫' || key === 'BACKSPACE') {
+                removeLetter();
+            } else if (key.length === 1 && /^[A-Z]$/.test(key)) {
+                addLetter(key);
+            }
+        }
+
+        function addLetter(letter) {
+            if (currentGuess.length < 5) {
+                currentGuess += letter;
+                updateBoard();
+            }
+        }
+
+        function removeLetter() {
+            if (currentGuess.length > 0) {
+                currentGuess = currentGuess.slice(0, -1);
+                updateBoard();
+            }
+        }
+
+        function updateBoard() {
+            for (let i = 0; i < 5; i++) {
+                const tile = document.getElementById(`tile-${currentAttempt}-${i}`);
+                if (i < currentGuess.length) {
+                    tile.textContent = currentGuess[i];
+                    tile.classList.add('filled');
+                } else {
+                    tile.textContent = '';
+                    tile.classList.remove('filled');
+                }
+            }
+        }
+
+        function submitGuess() {
+            if (currentGuess.length !== 5) {
+                showMessage('Not enough letters');
+                return;
+            }
+
+            checkGuess();
+            currentAttempt++;
+            currentGuess = '';
+
+            if (currentAttempt >= MAX_ATTEMPTS) {
+                setTimeout(showActionButtons, 1000);
+            }
+        }
+
+        function checkGuess() {
+            const guess = currentGuess;
+            const targetArray = TARGET_WORD.split('');
+            const guessArray = guess.split('');
+            const result = Array(5).fill('absent');
+            const targetUsed = Array(5).fill(false);
+
+            // Check for correct positions
+            for (let i = 0; i < 5; i++) {
+                if (guessArray[i] === targetArray[i]) {
+                    result[i] = 'correct';
+                    targetUsed[i] = true;
+                }
+            }
+
+            // Check for present letters
+            for (let i = 0; i < 5; i++) {
+                if (result[i] === 'correct') continue;
+                for (let j = 0; j < 5; j++) {
+                    if (!targetUsed[j] && guessArray[i] === targetArray[j]) {
+                        result[i] = 'present';
+                        targetUsed[j] = true;
+                        break;
+                    }
+                }
+            }
+
+            // Update tiles
+            for (let i = 0; i < 5; i++) {
+                const tile = document.getElementById(`tile-${currentAttempt}-${i}`);
+                setTimeout(() => {
+                    tile.classList.add(result[i]);
+                }, i * 200);
+
+                // Update keyboard
+                const letter = guessArray[i];
+                if (!keyboardState[letter] || keyboardState[letter] === 'absent') {
+                    keyboardState[letter] = result[i];
+                    updateKeyboard(letter, result[i]);
+                } else if (result[i] === 'correct') {
+                    keyboardState[letter] = 'correct';
+                    updateKeyboard(letter, 'correct');
+                }
+            }
+
+            if (guess === TARGET_WORD) {
+                gameOver = true;
+                setTimeout(() => showMessage('Amazing!'), 1000);
+            } else {
+                // Play wrong sound after tiles are revealed
+                setTimeout(() => playWrongSound(), 1000);
+            }
+        }
+
+        function updateKeyboard(letter, state) {
+            const keyButton = document.querySelector(`[data-key="${letter}"]`);
+            if (keyButton) {
+                keyButton.classList.remove('absent', 'present', 'correct');
+                keyButton.classList.add(state);
+            }
+        }
+
+        function showMessage(text) {
+            message.textContent = text;
+            setTimeout(() => {
+                message.textContent = '';
+            }, 2000);
+        }
+
+        function showActionButtons() {
+            document.getElementById('actionButtons').style.display = 'flex';
+        }
+
+        function giveUp() {
+            gameOver = true;
+            document.getElementById('keyboard').style.display = 'none';
+            document.getElementById('actionButtons').style.display = 'none';
+            document.getElementById('message').style.display = 'none';
+            flipBoardToValentine();
+        }
+
+        function flipBoardToValentine() {
+            // Change background to vibrant red
+            document.body.classList.add('valentine-bg');
+            
+            // Add centering animation to game board
+            const gameBoard = document.getElementById('gameBoard');
+            gameBoard.classList.add('centering');
+            
+            // Map the Valentine message to the 6x5 board
+            const valentineMessage = [
+                ['W', 'I', 'L', 'L', ''],
+                ['Y', 'O', 'U', '', ''],
+                ['B', 'E', '', '', ''],
+                ['M', 'Y', '', '', ''],
+                ['V', 'A', 'L', 'E', 'N'],
+                ['T', 'I', 'N', 'E', '?']
+            ];
+            
+            let totalIndex = 0;
+            
+            for (let row = 0; row < 6; row++) {
+                for (let col = 0; col < 5; col++) {
+                    const tile = document.getElementById(`tile-${row}-${col}`);
+                    const char = valentineMessage[row][col];
+                    
+                    setTimeout(() => {
+                        // Flip the tile
+                        tile.classList.add('flip');
+                        
+                        // After flip starts, change the content and style
+                        setTimeout(() => {
+                            tile.classList.remove('filled', 'correct', 'present', 'absent');
+                            
+                            if (char === '') {
+                                tile.innerHTML = '';
+                                tile.classList.add('valentine-empty');
+                            } else {
+                                tile.innerHTML = `<span>${char}</span>`;
+                                tile.classList.add('valentine');
+                            }
+                        }, 400); // Half way through the flip
+                        
+                    }, totalIndex * 80);
+                    
+                    totalIndex++;
+                }
+            }
+            
+            // After all flips complete, wait 2 seconds then rearrange
+            const animationDuration = totalIndex * 80 + 800;
+            setTimeout(() => {
+                rearrangeValentineText();
+            }, animationDuration + 2000);
+        }
+
+        function rearrangeValentineText() {
+            // Fade out the existing game board tiles
+            const gameBoard = document.getElementById('gameBoard');
+            const wordleGame = document.getElementById('wordleGame');
+            const h1 = wordleGame.querySelector('h1');
+            
+            // Hide h1 smoothly
+            h1.style.transition = 'opacity 0.4s ease-out';
+            h1.style.opacity = '0';
+            
+            // Fade out tiles
+            gameBoard.classList.add('fade-out-tiles');
+            
+            setTimeout(() => {
+                // Hide the old board and h1
+                gameBoard.style.display = 'none';
+                h1.style.display = 'none';
+                
+                // Show valentine reveal
+                const valentineReveal = document.getElementById('valentineReveal');
+                valentineReveal.style.display = 'block';
+                
+                const container = document.getElementById('valentineText');
+                container.innerHTML = '';
+                
+                // New arrangement matching image 2: Keep WILL/YOU/BE/MY in 5-column grid, then VALENTINE? as single row
+                const topLines = [
+                    ['W', 'I', 'L', 'L', ' '],
+                    ['Y', 'O', 'U', ' ', ' '],
+                    ['B', 'E', ' ', ' ', ' '],
+                    ['M', 'Y', ' ', ' ', ' ']
+                ];
+                
+                let tileIndex = 0;
+                
+                topLines.forEach((line, lineIndex) => {
+                    const row = document.createElement('div');
+                    row.className = 'valentine-row';
+                    
+                    line.forEach((char, charIndex) => {
+                        const tile = document.createElement('div');
+                        if (char === ' ') {
+                            tile.className = 'valentine-tile space';
+                            tile.style.background = 'rgba(214, 40, 57, 0.15)';
+                            tile.style.boxShadow = '0 0 20px rgba(214, 40, 57, 0.3), inset 0 0 20px rgba(214, 40, 57, 0.2)';
+                            tile.style.border = '2px solid rgba(214, 40, 57, 0.3)';
+                        } else {
+                            tile.className = 'valentine-tile';
+                            tile.style.backgroundColor = '#d62839';
+                            tile.style.boxShadow = '0 4px 0 0 #9d1f2a, 0 6px 15px rgba(214, 40, 57, 0.4)';
+                        }
+                        tile.textContent = char === ' ' ? '' : char;
+                        tile.style.animationDelay = (tileIndex * 0.05) + 's';
+                        tileIndex++;
+                        row.appendChild(tile);
+                    });
+                    
+                    container.appendChild(row);
+                });
+                
+                // VALENTINE? as a single horizontal row (10 characters)
+                const valentineRow = document.createElement('div');
+                valentineRow.className = 'valentine-row';
+                const valentineText = ['V', 'A', 'L', 'E', 'N', 'T', 'I', 'N', 'E', '?'];
+                
+                valentineText.forEach((char, charIndex) => {
+                    const tile = document.createElement('div');
+                    tile.className = 'valentine-tile';
+                    tile.textContent = char;
+                    tile.style.backgroundColor = '#d62839';
+                    tile.style.boxShadow = '0 4px 0 0 #9d1f2a, 0 6px 15px rgba(214, 40, 57, 0.4)';
+                    tile.style.animationDelay = (tileIndex * 0.05) + 's';
+                    tileIndex++;
+                    valentineRow.appendChild(tile);
+                });
+                
+                container.appendChild(valentineRow);
+                
+                // Fade in valentine reveal
+                setTimeout(() => {
+                    valentineReveal.classList.add('show');
+                }, 50);
+                
+                // After 4 seconds, show question screen
+                setTimeout(showQuestionScreen, 4000);
+            }, 600);
+        }
+
+        function showQuestionScreen() {
+            const valentineReveal = document.getElementById('valentineReveal');
+            const questionScreen = document.getElementById('questionScreen');
+            
+            // Fade out valentine reveal
+            valentineReveal.classList.remove('show');
+            
+            setTimeout(() => {
+                valentineReveal.style.display = 'none';
+                questionScreen.style.display = 'block';
+                
+                // Fade in question screen
+                setTimeout(() => {
+                    questionScreen.classList.add('show');
+                }, 50);
+                
+                initMiniKeyboard();
+                createStars();
+            }, 800);
+        }
+
+        // Mini Keyboard for question
+        let answerText = '';
+        const miniKeys = [
+            ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+            ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+            ['ENTER', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', '⌫']
+        ];
+
+        function initMiniKeyboard() {
+            const miniKeyboard = document.getElementById('miniKeyboard');
+            const highlightedKeys = ['E', 'Y', 'S'];
+            const grayKeys = ['N', 'O'];
+            
+            miniKeys.forEach(row => {
+                const keyRow = document.createElement('div');
+                keyRow.className = 'mini-keyboard-row';
+                row.forEach(key => {
+                    const keyButton = document.createElement('button');
+                    keyButton.className = key.length > 1 ? 'mini-key wide' : 'mini-key';
+                    if (highlightedKeys.includes(key)) {
+                        keyButton.classList.add('highlighted');
+                    }
+                    if (grayKeys.includes(key)) {
+                        keyButton.classList.add('gray');
+                    }
+                    keyButton.textContent = key;
+                    keyButton.dataset.key = key;
+                    keyButton.addEventListener('click', handleMiniKeyPress);
+                    keyRow.appendChild(keyButton);
+                });
+                miniKeyboard.appendChild(keyRow);
+            });
+        }
+
+        function handleMiniKeyPress(e) {
+            const key = e.target.dataset.key || e.key.toUpperCase();
+
+            if (key === 'ENTER') {
+                if (answerText === 'YES') {
+                    showFinalScreen();
+                }
+            } else if (key === '⌫' || key === 'BACKSPACE') {
+                if (answerText.length > 0) {
+                    answerText = answerText.slice(0, -1);
+                    updateAnswerBoxes();
+                }
+            } else if (key.length === 1 && /^[A-Z]$/.test(key) && answerText.length < 3) {
+                answerText += key;
+                updateAnswerBoxes();
+                
+                if (answerText === 'YES') {
+                    setTimeout(showFinalScreen, 500);
+                }
+            }
+        }
+
+        function updateAnswerBoxes() {
+            const boxes = document.querySelectorAll('.answer-box');
+            boxes.forEach((box, index) => {
+                box.textContent = answerText[index] || '';
+            });
+        }
+
+        function showFinalScreen() {
+            const questionScreen = document.getElementById('questionScreen');
+            const finalScreen = document.getElementById('finalScreen');
+            
+            // Fade out question screen
+            questionScreen.classList.remove('show');
+            
+            setTimeout(() => {
+                questionScreen.style.display = 'none';
+                finalScreen.style.display = 'flex';
+                
+                // Fade in final screen
+                setTimeout(() => {
+                    finalScreen.classList.add('show');
+                }, 50);
+                
+                createFlowers();
+            }, 800);
+        }
+
+        // Create animated flowers
+        function createFlowers() {
+            const flowers = ['🌸', '🌺', '🌻', '🌷', '🌹', '💐', '🏵️', '🌼'];
+            let flowerCount = 0;
+            
+            const flowerInterval = setInterval(() => {
+                if (flowerCount >= 30) {
+                    clearInterval(flowerInterval);
+                    return;
+                }
+                
+                const flower = document.createElement('div');
+                flower.className = 'flower';
+                flower.textContent = flowers[Math.floor(Math.random() * flowers.length)];
+                flower.style.left = Math.random() * 100 + '%';
+                flower.style.fontSize = (Math.random() * 30 + 30) + 'px';
+                flower.style.animationDuration = (Math.random() * 2 + 2) + 's';
+                flower.style.animationDelay = '0s';
+                document.body.appendChild(flower);
+                
+                setTimeout(() => {
+                    flower.remove();
+                }, 5000);
+                
+                flowerCount++;
+            }, 200);
+        }
+
+        // Create stars
+        function createStars() {
+            const starsContainer = document.getElementById('stars');
+            for (let i = 0; i < 50; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                star.style.width = Math.random() * 3 + 'px';
+                star.style.height = star.style.width;
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                star.style.animationDelay = Math.random() * 3 + 's';
+                starsContainer.appendChild(star);
+            }
+        }
+
+        // Create floating hearts
+        function createHearts() {
+            setInterval(() => {
+                const heart = document.createElement('div');
+                heart.className = 'heart';
+                heart.textContent = '❤️';
+                heart.style.left = Math.random() * 100 + '%';
+                heart.style.bottom = '-50px';
+                heart.style.animationDuration = (Math.random() * 2 + 3) + 's';
+                document.body.appendChild(heart);
+
+                setTimeout(() => {
+                    heart.remove();
+                }, 5000);
+            }, 300);
+        }
+
+        // Keyboard support
+        document.addEventListener('keydown', (e) => {
+            if (!gameOver && document.getElementById('wordleGame').style.display !== 'none') {
+                const key = e.key.toUpperCase();
+                if (key === 'ENTER') {
+                    submitGuess();
+                } else if (key === 'BACKSPACE') {
+                    removeLetter();
+                } else if (key.length === 1 && /^[A-Z]$/.test(key)) {
+                    addLetter(key);
+                }
+            } else if (document.getElementById('questionScreen').style.display !== 'none') {
+                handleMiniKeyPress({target: {dataset: {key: e.key.toUpperCase()}}});
+            }
+        });
+
+        // Initialize game
+        initBoard();
+        initKeyboard();
+        createStars();
+    </script>
+</body>
+</html>
